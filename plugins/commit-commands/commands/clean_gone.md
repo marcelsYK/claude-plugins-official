@@ -32,11 +32,13 @@ Clean up stale local branches whose remote tracking branch has been deleted.
 4. **Verify each gone branch is safe to delete.** A branch being `[gone]` means only that its upstream vanished — not that its work landed. Classify every candidate before deleting anything.
    ```bash
    PROTECTED='^(main|master|dev|develop|stage|staging|prod|production|release)$'
-   BASES="origin/main origin/master origin/dev origin/develop"   # adjust to this repo's long-lived branches
 
    git branch -vv | grep '\[[^]]*: gone\]' | sed 's/^[+* ]*//' | awk '{print $1}' | while read -r branch; do
      merged_into=''
-     for base in $BASES; do
+     # Literal list, not an unquoted variable: zsh does not word-split `$BASES`,
+     # so `for base in $BASES` loops once over the whole string, every ref lookup
+     # fails, and merged branches silently misclassify. Edit this list per repo.
+     for base in origin/main origin/master origin/dev origin/develop; do
        git rev-parse --verify "$base" >/dev/null 2>&1 || continue
        if git merge-base --is-ancestor "$branch" "$base"; then merged_into="$base"; break; fi
      done
@@ -65,10 +67,11 @@ Clean up stale local branches whose remote tracking branch has been deleted.
 
 5. **Delete the verified-safe branches, removing their worktrees first.** Substitute the MERGED/SQUASHED branches from step 4 into `SAFE`.
    ```bash
-   SAFE="branch-one branch-two"   # from step 4 only
    MAIN_WORKTREE=$(git worktree list | head -1 | awk '{print $1}')
 
-   for branch in $SAFE; do
+   # Literal list — same zsh word-splitting caveat as step 4. Replace these
+   # placeholders with the MERGED/SQUASHED branch names from step 4, nothing else.
+   for branch in branch-one branch-two; do
      echo "Processing branch: $branch"
      worktree=$(git worktree list | grep -F "[$branch]" | awk '{print $1}')
      if [ -n "$worktree" ] && [ "$worktree" != "$MAIN_WORKTREE" ]; then
